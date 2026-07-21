@@ -1,0 +1,6 @@
+{
+  "name": "Play Status Tracker",
+  "description": "Monitor and track Google Play Store review and publication statuses of app packages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
