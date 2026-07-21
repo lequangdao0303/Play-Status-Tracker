@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -62,8 +62,8 @@ fun MainAppScreen() {
 
     // Define items for bottom navigation
     val bottomNavItems = listOf(
-        BottomNavItem("Dashboard", "dashboard", Icons.Default.Dashboard),
-        BottomNavItem("Activity Log", "activity_log", Icons.Default.History),
+        BottomNavItem("Dashboard", "dashboard", Icons.Default.Home),
+        BottomNavItem("Activity Log", "activity_log", Icons.Default.List),
         BottomNavItem("Settings", "settings", Icons.Default.Settings)
     )
 
