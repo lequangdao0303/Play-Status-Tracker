@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.squareup.moshi.JsonClass
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -27,18 +28,21 @@ interface PlayConsoleApi {
     ): Response<TrackResponse>
 }
 
+@JsonClass(generateAdapter = true)
 data class AppEditResponse(
-    val id: String,
-    val expiryTimeSeconds: String
+    val id: String = "",
+    val expiryTimeSeconds: String = ""
 )
 
+@JsonClass(generateAdapter = true)
 data class TrackResponse(
-    val track: String,
-    val releases: List<ReleaseResponse>
+    val track: String = "",
+    val releases: List<ReleaseResponse> = emptyList()
 )
 
+@JsonClass(generateAdapter = true)
 data class ReleaseResponse(
-    val name: String, // e.g. "v2.1.0"
-    val versionCodes: List<String>,
-    val status: String // e.g., "completed" (Live), "inProgress", "halted", "draft" (In Review/Draft)
+    val name: String = "", // e.g. "v2.1.0"
+    val versionCodes: List<String> = emptyList(),
+    val status: String = "" // e.g., "completed" (Live), "inProgress", "halted", "draft" (In Review/Draft)
 )

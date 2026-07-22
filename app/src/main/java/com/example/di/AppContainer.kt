@@ -7,6 +7,8 @@ import com.example.data.remote.PlayConsoleApi
 import com.example.data.repository.AppRepositoryImpl
 import com.example.domain.repository.AppRepository
 import com.example.domain.usecase.GetAppStatusUseCase
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -19,6 +21,12 @@ interface AppContainer {
 }
 
 class AppContainerImpl(private val context: Context) : AppContainer {
+
+    private val moshi: Moshi by lazy {
+        Moshi.Builder()
+            .add(KotlinJsonAdapterFactory())
+            .build()
+    }
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -34,7 +42,7 @@ class AppContainerImpl(private val context: Context) : AppContainer {
         Retrofit.Builder()
             .baseUrl("https://www.googleapis.com/")
             .client(okHttpClient)
-            .addConverterFactory(MoshiConverterFactory.create())
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(PlayConsoleApi::class.java)
     }
