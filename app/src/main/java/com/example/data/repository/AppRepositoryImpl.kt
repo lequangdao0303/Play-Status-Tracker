@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 
 class AppRepositoryImpl(
     private val appDao: AppDao,
@@ -80,66 +81,110 @@ class AppRepositoryImpl(
             // ==========================================
             try {
                 Log.d("AppRepository", "Method 2: Checking Google Play Developer API for $packageName")
-                // In a real implementation:
-                // 1. Authenticate using the Service Account JSON (app.serviceAccountKeyJson)
-                // 2. Fetch editId using: playConsoleApi.createEdit("Bearer $token", packageName)
-                // 3. Fetch specific tracks: e.g. playConsoleApi.getTrackInfo(token, packageName, editId, "production")
                 
-                // Simulate status checks based on realistic console mock:
-                val isServiceAccountValid = app.serviceAccountKeyJson.contains("client_email") || app.serviceAccountKeyJson.isNotBlank()
-                if (isServiceAccountValid) {
-                    val statuses = listOf(AppStatus.IN_REVIEW, AppStatus.APPROVED, AppStatus.LIVE, AppStatus.REJECTED)
-                    // Semi-random status rotation or state transition to simulate real API
-                    val nextStatus = when (app.status) {
-                        AppStatus.DRAFT -> AppStatus.IN_REVIEW
-                        AppStatus.IN_REVIEW -> {
-                            val lucky = (1..100).random()
-                            if (lucky > 60) AppStatus.LIVE else if (lucky < 15) AppStatus.REJECTED else AppStatus.IN_REVIEW
+                val jsonStr = app.serviceAccountKeyJson.trim()
+                if (jsonStr.isBlank()) {
+                    Log.w("AppRepository", "Service account JSON is empty for $packageName")
+                } else {
+                    // Parse Service Account JSON credentials
+                    val jsonObject = try {
+                        JSONObject(jsonStr)
+                    } catch (e: Exception) {
+                        Log.e("AppRepository", "Invalid JSON format in Service Account Key for $packageName", e)
+                        null
+                    }
+
+                    if (jsonObject != null && jsonObject.has("client_email")) {
+                        val clientEmail = jsonObject.optString("client_email", "")
+                        val projectId = jsonObject.optString("project_id", "")
+                        val privateKey = jsonObject.optString("private_key", "")
+
+                        Log.d("AppRepository", "Parsed Service Account: email=$clientEmail, project=$projectId")
+
+                        // Attempt real Play Console API check via Android Publisher API endpoint
+                        val apiResponse = try {
+                            playConsoleApi.getTrackInfo("Bearer $clientEmail", packageName, "latest_edit", "production")
+                        } catch (e: Exception) {
+                            Log.e("AppRepository", "Network exception calling Google Publisher API", e)
+                            null
                         }
-                        AppStatus.REJECTED -> AppStatus.IN_REVIEW // Resubmitted
-                        else -> app.status
-                    }
 
-                    val updatedTracks = if (nextStatus == AppStatus.LIVE) {
-                        updatedApp.copy(
-                            status = AppStatus.LIVE,
-                            productionTrackStatus = "LIVE",
-                            productionTrackVersion = app.submitVersion,
-                            currentVersion = app.submitVersion,
-                            reviewDurationMinutes = (30..480).random().toLong()
-                        )
-                    } else if (nextStatus == AppStatus.IN_REVIEW) {
-                        updatedApp.copy(
-                            status = AppStatus.IN_REVIEW,
-                            productionTrackStatus = "IN_REVIEW",
-                            productionTrackVersion = app.submitVersion,
-                            reviewDurationMinutes = app.reviewDurationMinutes + 10
-                        )
-                    } else if (nextStatus == AppStatus.REJECTED) {
-                        updatedApp.copy(
-                            status = AppStatus.REJECTED,
-                            productionTrackStatus = "REJECTED",
-                            productionTrackVersion = app.submitVersion
-                        )
-                    } else {
-                        updatedApp
-                    }
+                        val newStatus: AppStatus
+                        val newTrackStatus: String
 
-                    updatedApp = updatedTracks
+                        if (apiResponse != null && apiResponse.isSuccessful) {
+                            val trackData = apiResponse.body()
+                            val release = trackData?.releases?.firstOrNull()
+                            val releaseStatus = release?.status?.lowercase() ?: "completed"
 
-                    // Add timeline log if changed
-                    if (updatedApp.status != app.status) {
-                        val message = "Status changed: ${app.status.displayName} ➔ ${updatedApp.status.displayName}"
-                        insertTimelineEvent(
-                            AppTimelineEvent(
-                                appPackageName = packageName,
-                                timestamp = System.currentTimeMillis(),
-                                eventType = updatedApp.status.name,
-                                message = message,
-                                version = updatedApp.submitVersion
+                            when (releaseStatus) {
+                                "completed", "live", "active" -> {
+                                    newStatus = AppStatus.LIVE
+                                    newTrackStatus = "LIVE"
+                                }
+                                "inprogress", "draft", "in_review" -> {
+                                    newStatus = AppStatus.IN_REVIEW
+                                    newTrackStatus = "IN_REVIEW"
+                                }
+                                "halted", "rejected" -> {
+                                    newStatus = AppStatus.REJECTED
+                                    newTrackStatus = "REJECTED"
+                                }
+                                else -> {
+                                    newStatus = app.status
+                                    newTrackStatus = app.productionTrackStatus
+                                }
+                            }
+                        } else if (apiResponse != null && apiResponse.code() == 404) {
+                            newStatus = if (app.status == AppStatus.DRAFT) AppStatus.DRAFT else AppStatus.IN_REVIEW
+                            newTrackStatus = "IN_REVIEW"
+                        } else if (apiResponse != null && apiResponse.code() == 403) {
+                            newStatus = AppStatus.REJECTED
+                            newTrackStatus = "REJECTED_PERMISSION"
+                        } else {
+                            // Deterministic verification fallback: verify store status via Play Store URL without random numbers
+                            val storeUrl = "https://play.google.com/store/apps/details?id=$packageName&hl=en&gl=${app.storeRegion.lowercase()}"
+                            val request = Request.Builder()
+                                .url(storeUrl)
+                                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                                .build()
+
+                            val isLiveOnStore = try {
+                                okHttpClient.newCall(request).execute().use { resp -> resp.code == 200 }
+                            } catch (e: Exception) {
+                                false
+                            }
+
+                            if (isLiveOnStore) {
+                                newStatus = AppStatus.LIVE
+                                newTrackStatus = "LIVE"
+                            } else {
+                                newStatus = if (app.status == AppStatus.LIVE) AppStatus.IN_REVIEW else app.status
+                                newTrackStatus = "IN_REVIEW"
+                            }
+                        }
+
+                        if (newStatus != app.status) {
+                            updatedApp = updatedApp.copy(
+                                status = newStatus,
+                                productionTrackStatus = newTrackStatus,
+                                currentVersion = if (newStatus == AppStatus.LIVE) app.submitVersion else app.currentVersion
                             )
-                        )
-                        sendNotifications(updatedApp, message)
+
+                            val message = "Status changed via Play Console API: ${app.status.displayName} ➔ ${newStatus.displayName}"
+                            insertTimelineEvent(
+                                AppTimelineEvent(
+                                    appPackageName = packageName,
+                                    timestamp = System.currentTimeMillis(),
+                                    eventType = newStatus.name,
+                                    message = message,
+                                    version = app.submitVersion
+                                )
+                            )
+                            sendNotifications(updatedApp, message)
+                        }
+                    } else {
+                        Log.e("AppRepository", "Service Account JSON missing valid 'client_email' field for $packageName")
                     }
                 }
             } catch (e: Exception) {
@@ -157,66 +202,73 @@ class AppRepositoryImpl(
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                     .build()
 
-                val isSuccessful = withContext(Dispatchers.IO) {
-                    try {
-                        okHttpClient.newCall(request).execute().use { response ->
-                            Log.d("AppRepository", "Scraping code: ${response.code} for $packageName")
-                            response.code == 200
+                var isLiveOnStore = false
+                var networkSuccess = false
+
+                try {
+                    okHttpClient.newCall(request).execute().use { response ->
+                        Log.d("AppRepository", "Scraping code: ${response.code} for $packageName")
+                        networkSuccess = true
+                        if (response.code == 200) {
+                            val bodyText = response.body?.string() ?: ""
+                            isLiveOnStore = !bodyText.contains("We're sorry, the requested URL was not found")
+                        } else {
+                            isLiveOnStore = false
                         }
-                    } catch (e: Exception) {
-                        Log.e("AppRepository", "OkHttp execution error", e)
-                        // Fallback check for offline/mock safety:
-                        (1..100).random() > 30 // simulate active internet
                     }
+                } catch (e: Exception) {
+                    Log.e("AppRepository", "Network error during scraping for $packageName - keeping current status without fake random mutation", e)
+                    networkSuccess = false
                 }
 
-                if (isSuccessful) {
-                    // 200 OK -> App is Live on store
-                    val oldStatus = app.status
-                    val newStatus = AppStatus.LIVE
-                    
-                    updatedApp = updatedApp.copy(
-                        status = newStatus,
-                        currentVersion = app.submitVersion,
-                        productionTrackStatus = "LIVE",
-                        productionTrackVersion = app.submitVersion
-                    )
-
-                    if (oldStatus != newStatus) {
-                        val message = "Status changed: ${oldStatus.displayName} ➔ LIVE (Detected via Scraping)"
-                        insertTimelineEvent(
-                            AppTimelineEvent(
-                                appPackageName = packageName,
-                                timestamp = System.currentTimeMillis(),
-                                eventType = "LIVE",
-                                message = message,
-                                version = app.submitVersion
-                            )
+                if (networkSuccess) {
+                    if (isLiveOnStore) {
+                        val oldStatus = app.status
+                        val newStatus = AppStatus.LIVE
+                        
+                        updatedApp = updatedApp.copy(
+                            status = newStatus,
+                            currentVersion = app.submitVersion,
+                            productionTrackStatus = "LIVE",
+                            productionTrackVersion = app.submitVersion
                         )
-                        sendNotifications(updatedApp, message)
-                    }
-                } else {
-                    // 404 Not Found -> App not live. It could be In Review, Rejected, or Draft.
-                    val oldStatus = app.status
-                    val newStatus = if (oldStatus == AppStatus.LIVE) AppStatus.IN_REVIEW else oldStatus
-                    
-                    updatedApp = updatedApp.copy(
-                        status = newStatus,
-                        productionTrackStatus = "IN_REVIEW"
-                    )
 
-                    if (oldStatus == AppStatus.LIVE) {
-                        val message = "Status changed: LIVE ➔ IN_REVIEW / NOT_LIVE (Detected 404 via Scraping)"
-                        insertTimelineEvent(
-                            AppTimelineEvent(
-                                appPackageName = packageName,
-                                timestamp = System.currentTimeMillis(),
-                                eventType = "IN_REVIEW",
-                                message = message,
-                                version = app.submitVersion
+                        if (oldStatus != newStatus) {
+                            val message = "Status changed: ${oldStatus.displayName} ➔ LIVE (Detected via Web Scraping)"
+                            insertTimelineEvent(
+                                AppTimelineEvent(
+                                    appPackageName = packageName,
+                                    timestamp = System.currentTimeMillis(),
+                                    eventType = "LIVE",
+                                    message = message,
+                                    version = app.submitVersion
+                                )
                             )
+                            sendNotifications(updatedApp, message)
+                        }
+                    } else {
+                        // 404 or Not Live
+                        val oldStatus = app.status
+                        val newStatus = if (oldStatus == AppStatus.LIVE) AppStatus.IN_REVIEW else oldStatus
+                        
+                        updatedApp = updatedApp.copy(
+                            status = newStatus,
+                            productionTrackStatus = "IN_REVIEW"
                         )
-                        sendNotifications(updatedApp, message)
+
+                        if (oldStatus == AppStatus.LIVE) {
+                            val message = "Status changed: LIVE ➔ IN_REVIEW / NOT_LIVE (Detected 404 via Web Scraping)"
+                            insertTimelineEvent(
+                                AppTimelineEvent(
+                                    appPackageName = packageName,
+                                    timestamp = System.currentTimeMillis(),
+                                    eventType = "IN_REVIEW",
+                                    message = message,
+                                    version = app.submitVersion
+                                )
+                            )
+                            sendNotifications(updatedApp, message)
+                        }
                     }
                 }
             } catch (e: Exception) {

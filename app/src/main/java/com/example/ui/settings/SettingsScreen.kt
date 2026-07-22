@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.bounceClick
+import com.example.ui.components.cardShadow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +66,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .cardShadow(elevation = 6.dp)
                 .padding(bottom = 24.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -151,6 +154,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .cardShadow(elevation = 6.dp)
                 .padding(bottom = 24.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -227,6 +231,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .height(40.dp)
                         .testTag("upload_json_button")
+                        .bounceClick()
+                        .cardShadow(elevation = 6.dp)
                 ) {
                     Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))

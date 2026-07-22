@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.AppTimelineEvent
 import com.example.domain.model.MonitoredApp
+import com.example.ui.components.bounceClick
+import com.example.ui.components.cardShadow
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -118,7 +120,8 @@ fun ActivityLogItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("activity_log_card_${event.id}")
-            .clickable { onAppClick() },
+            .cardShadow(elevation = 4.dp)
+            .bounceClick(scaleDown = 0.98f, onClick = onAppClick),
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFF212327)
         ),

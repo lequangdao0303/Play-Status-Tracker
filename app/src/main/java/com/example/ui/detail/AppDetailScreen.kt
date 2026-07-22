@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.model.AppStatus
 import com.example.domain.model.AppTimelineEvent
 import com.example.domain.model.MonitoredApp
+import com.example.ui.components.PulsingDot
+import com.example.ui.components.bounceClick
+import com.example.ui.components.cardShadow
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -432,11 +435,7 @@ fun DetailStatusBadge(status: AppStatus) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(color, shape = CircleShape)
-            )
+            PulsingDot(color = color, size = 6.dp)
             Text(
                 text = label,
                 color = color,

@@ -29,6 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.AppStatus
 import com.example.domain.model.MonitoredApp
+import com.example.ui.components.PulsingDot
+import com.example.ui.components.RotatingSyncIcon
+import com.example.ui.components.bounceClick
+import com.example.ui.components.cardShadow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,21 +74,21 @@ fun DashboardScreen(
                 actions = {
                     IconButton(
                         onClick = { viewModel.triggerCheckAll() },
-                        modifier = Modifier.testTag("refresh_all_button")
+                        modifier = Modifier
+                            .testTag("refresh_all_button")
+                            .bounceClick()
                     ) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = Color(0xFFD0E4FF)
-                            )
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh All", tint = Color(0xFFE2E2E6))
-                        }
+                        RotatingSyncIcon(
+                            isSyncing = isRefreshing,
+                            tint = Color(0xFFE2E2E6),
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                     IconButton(
                         onClick = onSettingsClick,
-                        modifier = Modifier.testTag("settings_top_button")
+                        modifier = Modifier
+                            .testTag("settings_top_button")
+                            .bounceClick()
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFE2E2E6))
                     }
@@ -101,8 +105,10 @@ fun DashboardScreen(
                 contentColor = Color(0xFF00315C),
                 modifier = Modifier
                     .testTag("add_app_fab")
-                    .padding(bottom = 16.dp, end = 16.dp),
-                shape = RoundedCornerShape(16.dp)
+                    .padding(bottom = 16.dp, end = 16.dp)
+                    .bounceClick()
+                    .cardShadow(elevation = 12.dp, spotColor = Color(0x80D0E4FF)),
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add App", modifier = Modifier.size(28.dp))
             }
@@ -129,19 +135,25 @@ fun DashboardScreen(
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )
-                // Auto-sync badge
+                // Auto-sync badge with animated PulsingDot
                 Box(
                     modifier = Modifier
                         .background(Color(0xFF34473D), shape = RoundedCornerShape(100.dp))
                         .border(1.dp, Color(0xFFB7F397).copy(alpha = 0.2f), shape = RoundedCornerShape(100.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text(
-                        text = "● AUTO-SYNC: ON",
-                        color = Color(0xFFB7F397),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PulsingDot(color = Color(0xFFB7F397), size = 6.dp)
+                        Text(
+                            text = "AUTO-SYNC: ON",
+                            color = Color(0xFFB7F397),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -192,7 +204,7 @@ fun DashboardScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(chipBg)
                             .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
-                            .clickable { viewModel.updateFilter(filterOption) }
+                            .bounceClick { viewModel.updateFilter(filterOption) }
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Row(
@@ -200,11 +212,7 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (dotColor != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(dotColor, shape = CircleShape)
-                                )
+                                PulsingDot(color = dotColor, size = 6.dp)
                             }
                             Text(
                                 text = filterOption,
@@ -299,7 +307,8 @@ fun AppPortfolioCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("app_card_${app.packageName}")
-            .clickable { onClick() },
+            .cardShadow(elevation = 6.dp)
+            .bounceClick(scaleDown = 0.98f, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFF212327)
         ),
@@ -341,7 +350,7 @@ fun AppPortfolioCard(
                     
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { onCopyPackageClick() }
+                        modifier = Modifier.bounceClick(scaleDown = 0.95f, onClick = onCopyPackageClick)
                     ) {
                         Text(
                             text = app.packageName,
@@ -362,7 +371,7 @@ fun AppPortfolioCard(
                 }
 
                 // Quick Menu / External Link Icon
-                IconButton(onClick = onClick) {
+                IconButton(onClick = onClick, modifier = Modifier.bounceClick()) {
                     Icon(Icons.Default.ChevronRight, contentDescription = "View details", tint = Color.White)
                 }
             }
@@ -414,7 +423,9 @@ fun AppPortfolioCard(
                     onClick = onCheckNowClick,
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD0E4FF)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier
+                        .height(32.dp)
+                        .bounceClick()
                 ) {
                     Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -445,11 +456,7 @@ fun StatusBadge(status: AppStatus) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(color, shape = CircleShape)
-            )
+            PulsingDot(color = color, size = 6.dp)
             Text(
                 text = label,
                 color = color,

@@ -1,6 +1,8 @@
 package com.example.ui.add
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,19 +11,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ServiceAccountJsonGuideCard
+import com.example.ui.components.bounceClick
+import com.example.ui.components.cardShadow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,6 +203,7 @@ fun AddAppScreen(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .cardShadow(elevation = 6.dp)
                     .padding(bottom = 24.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -286,17 +290,29 @@ fun AddAppScreen(
             }
 
             // Expansion Section Card
+            val terminalRotation by animateFloatAsState(
+                targetValue = if (usePlayConsoleApi) 360f else 0f,
+                animationSpec = tween(600),
+                label = "terminalRot"
+            )
+
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF212327)),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .cardShadow(elevation = 8.dp)
                     .padding(bottom = 32.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Terminal, contentDescription = null, tint = Color(0xFFFBC02D))
+                        Icon(
+                            Icons.Default.Terminal,
+                            contentDescription = null,
+                            tint = Color(0xFFFBC02D),
+                            modifier = Modifier.rotate(terminalRotation)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Ver 2 Expansion: Play Console API",
@@ -331,21 +347,42 @@ fun AddAppScreen(
 
                     AnimatedVisibility(visible = usePlayConsoleApi) {
                         Column {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Interactive Service Account JSON Guide
+                            ServiceAccountJsonGuideCard(
+                                onFillSampleClick = {
+                                    val sample = """
+                                        {
+                                          "type": "service_account",
+                                          "project_id": "play-console-monitoring-prod",
+                                          "private_key_id": "9f8e7d6c5b4a3f2e1d0c9b8a",
+                                          "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC...\n-----END PRIVATE KEY-----\n",
+                                          "client_email": "play-console-bot@play-console-monitoring-prod.iam.gserviceaccount.com",
+                                          "client_id": "109876543210987654321",
+                                          "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                                          "token_uri": "https://oauth2.googleapis.com/token"
+                                        }
+                                    """.trimIndent()
+                                    viewModel.updateServiceAccountKeyJson(sample)
+                                },
+                                modifier = Modifier.padding(bottom = 16.dp)
+                            )
+
                             Text(
-                                text = "Service Account JSON upload (Credentials)",
+                                text = "Nội dung File Service Account JSON (Credentials)",
                                 color = Color.White,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = 4.dp)
+                                modifier = Modifier.padding(bottom = 6.dp)
                             )
                             OutlinedTextField(
                                 value = serviceAccountKeyJson,
                                 onValueChange = { viewModel.updateServiceAccountKeyJson(it) },
-                                placeholder = { Text("Dán nội dung File Service Account JSON tại đây...", color = Color.Gray) },
+                                placeholder = { Text("Dán toàn bộ nội dung file JSON tại đây...", color = Color.Gray) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .height(140.dp)
                                     .testTag("service_account_json_input"),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = Color(0xFF1A1C1E),
@@ -362,7 +399,7 @@ fun AddAppScreen(
                 }
             }
 
-            // Add app button
+            // Add app button with bounce click effect
             Button(
                 onClick = { viewModel.addApp(onAppAdded) },
                 colors = ButtonDefaults.buttonColors(
@@ -374,8 +411,12 @@ fun AddAppScreen(
                     .fillMaxWidth()
                     .testTag("add_app_confirm_button")
                     .height(54.dp)
+                    .bounceClick()
+                    .cardShadow(elevation = 10.dp, spotColor = Color(0x80D0E4FF))
             ) {
-                Text("Add App", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Thêm App Theo Dõi", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
