@@ -2,23 +2,19 @@ package com.example.data.remote
 
 import com.squareup.moshi.JsonClass
 import retrofit2.Response
-import retrofit2.http.GET
-import retrofit2.http.Header
-import retrofit2.http.Path
+import retrofit2.http.*
 
 interface PlayConsoleApi {
+
     /**
-     * Creates an edit session for the app in Google Play Console (Method 2 - Advanced)
+     * BẮT BUỘC POST — Google Android Publisher API yêu cầu POST để tạo edit session.
      */
-    @GET("androidpublisher/v3/applications/{packageName}/edits")
+    @POST("androidpublisher/v3/applications/{packageName}/edits")
     suspend fun createEdit(
         @Header("Authorization") token: String,
         @Path("packageName") packageName: String
     ): Response<AppEditResponse>
 
-    /**
-     * Retrieves track information (e.g., 'production', 'alpha', 'internal')
-     */
     @GET("androidpublisher/v3/applications/{packageName}/edits/{editId}/tracks/{track}")
     suspend fun getTrackInfo(
         @Header("Authorization") token: String,
@@ -26,6 +22,14 @@ interface PlayConsoleApi {
         @Path("editId") editId: String,
         @Path("track") track: String
     ): Response<TrackResponse>
+
+    // Dọn edit sau khi đọc xong (read-only check)
+    @DELETE("androidpublisher/v3/applications/{packageName}/edits/{editId}")
+    suspend fun deleteEdit(
+        @Header("Authorization") token: String,
+        @Path("packageName") packageName: String,
+        @Path("editId") editId: String
+    ): Response<Unit>
 }
 
 @JsonClass(generateAdapter = true)
@@ -42,7 +46,7 @@ data class TrackResponse(
 
 @JsonClass(generateAdapter = true)
 data class ReleaseResponse(
-    val name: String = "", // e.g. "v2.1.0"
+    val name: String = "",
     val versionCodes: List<String> = emptyList(),
-    val status: String = "" // e.g., "completed" (Live), "inProgress", "halted", "draft" (In Review/Draft)
+    val status: String = ""
 )

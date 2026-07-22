@@ -5,6 +5,8 @@ import com.example.data.local.AppDao
 import com.example.data.local.AppEntity
 import com.example.data.local.TimelineEventEntity
 import com.example.data.remote.PlayConsoleApi
+import com.example.data.remote.TrackResponse
+import com.example.data.remote.auth.GoogleAuthManager
 import com.example.domain.model.AppStatus
 import com.example.domain.model.AppTimelineEvent
 import com.example.domain.model.MonitoredApp
@@ -17,12 +19,15 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import retrofit2.Response
 
 class AppRepositoryImpl(
     private val appDao: AppDao,
     private val playConsoleApi: PlayConsoleApi,
     private val okHttpClient: OkHttpClient
 ) : AppRepository {
+
+    private val googleAuthManager by lazy { GoogleAuthManager(okHttpClient) }
 
     override fun getAllApps(): Flow<List<MonitoredApp>> {
         return appDao.getAllApps().map { entities ->
@@ -88,37 +93,52 @@ class AppRepositoryImpl(
                 if (jsonStr.isBlank()) {
                     Log.w("AppRepository", "[Method 2 - Step 2a] Service account JSON is empty for $packageName. Will attempt fallback check.")
                 } else {
-                    // Parse Service Account JSON credentials
-                    val jsonObject = try {
-                        JSONObject(jsonStr)
-                    } catch (e: Exception) {
-                        Log.e("AppRepository", "[Method 2 - Error] Invalid JSON format in Service Account Key for $packageName", e)
+                    val authResult = googleAuthManager.getAccessToken(jsonStr)
+                    val apiResponse: Response<TrackResponse>? = if (authResult.isFailure) {
+                        Log.e("AppRepository", "[Method 2 - Step 3b] Không lấy được access_token thật: ${authResult.exceptionOrNull()?.message}")
                         null
-                    }
+                    } else {
+                        val accessToken = authResult.getOrThrow()
+                        val authHeader = "Bearer $accessToken"
+                        try {
+                            Log.d("AppRepository", "[Method 2 - Step 4] createEdit cho $packageName")
+                            val editResp = playConsoleApi.createEdit(authHeader, packageName)
+                            Log.d("AppRepository", "[Method 2 - Step 4b] createEdit HTTP ${editResp.code()}, body=${editResp.body()}")
 
-                    if (jsonObject != null && jsonObject.has("client_email")) {
-                        val clientEmail = jsonObject.optString("client_email", "")
-                        val projectId = jsonObject.optString("project_id", "")
-                        Log.d("AppRepository", "[Method 2 - Step 3] Service Account valid: email=$clientEmail, project=$projectId")
+                            if (!editResp.isSuccessful || editResp.body() == null) {
+                                when (editResp.code()) {
+                                    403 -> Log.e("AppRepository", "403 — Service Account CHƯA được mời vào Play Console (Users and permissions), hoặc API chưa bật trong Cloud Console")
+                                    404 -> Log.e("AppRepository", "404 — packageName không tồn tại hoặc SA không có quyền trên app này")
+                                    else -> Log.e("AppRepository", "createEdit lỗi HTTP ${editResp.code()}, error=${editResp.errorBody()?.string()}")
+                                }
+                                null
+                            } else {
+                                val editId = editResp.body()!!.id
+                                Log.d("AppRepository", "[Method 2 - Step 4c] editId=$editId")
+                                val trackResp = playConsoleApi.getTrackInfo(authHeader, packageName, editId, "production")
+                                Log.d("AppRepository", "[Method 2 - Step 4d] getTrackInfo HTTP ${trackResp.code()}")
 
-                        // Attempt real Play Console API check via Android Publisher API endpoint
-                        val apiResponse = try {
-                            Log.d("AppRepository", "[Method 2 - Step 4] Executing GET track info for package: $packageName")
-                            playConsoleApi.getTrackInfo("Bearer $clientEmail", packageName, "latest_edit", "production")
+                                // Dọn edit ngay sau khi đọc xong, vì đây là read-only check
+                                runCatching { playConsoleApi.deleteEdit(authHeader, packageName, editId) }
+                                    .onFailure { Log.w("AppRepository", "Không xóa được edit $editId (không nghiêm trọng)", it) }
+
+                                trackResp
+                            }
                         } catch (e: Exception) {
-                            Log.e("AppRepository", "[Method 2 - Step 4 Error] Network exception calling Google Publisher API for $packageName", e)
+                            Log.e("AppRepository", "[Method 2 - Step 4 Error] Exception khi gọi Publisher API", e)
                             null
                         }
+                    }
 
-                        val newStatus: AppStatus
-                        val newTrackStatus: String
-                        var extractedVersion = app.submitVersion
+                    val newStatus: AppStatus
+                    val newTrackStatus: String
+                    var extractedVersion = app.submitVersion
 
-                        if (apiResponse != null) {
-                            Log.d("AppRepository", "[Method 2 - Step 5] API HTTP Code: ${apiResponse.code()}, isSuccessful: ${apiResponse.isSuccessful}")
-                        } else {
-                            Log.w("AppRepository", "[Method 2 - Step 5] API response was NULL")
-                        }
+                    if (apiResponse != null) {
+                        Log.d("AppRepository", "[Method 2 - Step 5] API HTTP Code: ${apiResponse.code()}, isSuccessful: ${apiResponse.isSuccessful}")
+                    } else {
+                        Log.w("AppRepository", "[Method 2 - Step 5] API response was NULL")
+                    }
 
                         if (apiResponse != null && apiResponse.isSuccessful) {
                             val trackData = apiResponse.body()
@@ -234,9 +254,6 @@ class AppRepositoryImpl(
                             )
                             sendNotifications(updatedApp, message)
                         }
-                    } else {
-                        Log.e("AppRepository", "[Method 2 - Error] Service Account JSON missing valid 'client_email' field for $packageName")
-                    }
                 }
             } catch (e: Exception) {
                 Log.e("AppRepository", "[Method 2 - Exception] Play Console API check failed", e)
