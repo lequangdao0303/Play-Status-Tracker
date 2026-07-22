@@ -122,11 +122,15 @@ fun PulsingDot(
         contentAlignment = Alignment.Center,
         modifier = modifier.size(size * 1.5f)
     ) {
-        // Outer pulsing ring
+        // Outer pulsing ring with deferred state reads in graphicsLayer
         Box(
             modifier = Modifier
-                .size(size * scale)
-                .graphicsLayer { this.alpha = alpha }
+                .size(size)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                }
                 .background(color.copy(alpha = 0.4f), shape = CircleShape)
         )
         // Core dot

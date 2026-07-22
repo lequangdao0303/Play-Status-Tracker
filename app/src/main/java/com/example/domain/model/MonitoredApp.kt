@@ -1,5 +1,8 @@
 package com.example.domain.model
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class MonitoredApp(
     val id: Int = 0,
     val friendlyName: String,

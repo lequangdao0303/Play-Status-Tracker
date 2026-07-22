@@ -122,13 +122,18 @@ fun ActivityLogScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
-                        itemsIndexed(logs) { index, pair ->
+                        itemsIndexed(
+                            items = logs,
+                            key = { _, pair -> pair.first.id },
+                            contentType = { _, _ -> "timeline_row" }
+                        ) { index, pair ->
                             val (event, app) = pair
+                            val onAppItemClick = remember(app?.packageName) { { app?.packageName?.let(onAppClick) } }
                             ConsolidatedTimelineRow(
                                 event = event,
                                 app = app,
                                 isLastItem = index == logs.lastIndex,
-                                onAppClick = { app?.packageName?.let(onAppClick) }
+                                onAppClick = { onAppItemClick() }
                             )
                         }
                     }

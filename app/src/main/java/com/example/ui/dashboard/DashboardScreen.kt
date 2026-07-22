@@ -173,13 +173,17 @@ fun DashboardScreen(
             )
 
             // Horizontal scrollable Filter Chips
-            val filters = listOf("All", "In Review", "Approved", "Live", "Rejected")
+            val filters = remember { listOf("All", "In Review", "Approved", "Live", "Rejected") }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(filters) { filterOption ->
+                items(
+                    items = filters,
+                    key = { it },
+                    contentType = { "filter_chip" }
+                ) { filterOption ->
                     val isSelected = selectedFilter.equals(filterOption, ignoreCase = true)
                     val chipBg = if (isSelected) Color(0xFFD0E4FF) else Color(0xFF2D2F33)
                     val chipText = if (isSelected) Color(0xFF00315C) else Color(0xFFC4C6CF)
@@ -270,18 +274,30 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
-                    items(apps, key = { it.packageName }) { app ->
-                        AppPortfolioCard(
-                            app = app,
-                            onClick = { onAppClick(app.packageName) },
-                            onLongClick = { selectedAppForMenu = app },
-                            onCheckNowClick = { viewModel.triggerManualCheck(app.packageName) },
-                            onCopyPackageClick = {
+                    items(
+                        items = apps,
+                        key = { it.packageName },
+                        contentType = { "app_card" }
+                    ) { app ->
+                        val onClick = remember(app.packageName) { { onAppClick(app.packageName) } }
+                        val onLongClick = remember(app.packageName) { { selectedAppForMenu = app } }
+                        val onCheckNowClick = remember(app.packageName) { { viewModel.triggerManualCheck(app.packageName) } }
+                        val onCopyPackageClick = remember(app.packageName) {
+                            {
                                 clipboardManager.setText(AnnotatedString(app.packageName))
                                 scope.launch {
                                     snackbarHostState.showSnackbar("Copied package name!")
                                 }
+                                Unit
                             }
+                        }
+
+                        AppPortfolioCard(
+                            app = app,
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                            onCheckNowClick = onCheckNowClick,
+                            onCopyPackageClick = onCopyPackageClick
                         )
                     }
                 }
