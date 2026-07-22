@@ -62,6 +62,12 @@ class DashboardViewModel(
         _selectedFilter.value = filter
     }
 
+    fun deleteApp(app: MonitoredApp) {
+        viewModelScope.launch {
+            repository.deleteApp(app)
+        }
+    }
+
     fun triggerManualCheck(packageName: String) {
         viewModelScope.launch {
             _isRefreshing.value = true

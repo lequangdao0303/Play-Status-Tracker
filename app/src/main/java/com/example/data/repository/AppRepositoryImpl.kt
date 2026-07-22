@@ -111,11 +111,16 @@ class AppRepositoryImpl(
 
                         val newStatus: AppStatus
                         val newTrackStatus: String
+                        var extractedVersion = app.submitVersion
 
                         if (apiResponse != null && apiResponse.isSuccessful) {
                             val trackData = apiResponse.body()
                             val release = trackData?.releases?.firstOrNull()
                             val releaseStatus = release?.status?.lowercase() ?: "completed"
+
+                            extractedVersion = release?.name?.takeIf { it.isNotBlank() }
+                                ?: release?.versionCodes?.firstOrNull()?.let { "v$it" }
+                                ?: app.submitVersion
 
                             when (releaseStatus) {
                                 "completed", "live", "active" -> {
@@ -164,21 +169,30 @@ class AppRepositoryImpl(
                             }
                         }
 
-                        if (newStatus != app.status) {
+                        val statusChanged = newStatus != app.status
+                        val versionChanged = extractedVersion != app.productionTrackVersion || (newStatus == AppStatus.LIVE && extractedVersion != app.currentVersion)
+
+                        if (statusChanged || versionChanged) {
                             updatedApp = updatedApp.copy(
                                 status = newStatus,
                                 productionTrackStatus = newTrackStatus,
-                                currentVersion = if (newStatus == AppStatus.LIVE) app.submitVersion else app.currentVersion
+                                productionTrackVersion = extractedVersion,
+                                submitVersion = extractedVersion,
+                                currentVersion = if (newStatus == AppStatus.LIVE) extractedVersion else app.currentVersion
                             )
 
-                            val message = "Status changed via Play Console API: ${app.status.displayName} ➔ ${newStatus.displayName}"
+                            val message = if (statusChanged) {
+                                "Status changed via Play Console API: ${app.status.displayName} ➔ ${newStatus.displayName} (Version $extractedVersion)"
+                            } else {
+                                "Version updated via Play Console API: $extractedVersion"
+                            }
                             insertTimelineEvent(
                                 AppTimelineEvent(
                                     appPackageName = packageName,
                                     timestamp = System.currentTimeMillis(),
                                     eventType = newStatus.name,
                                     message = message,
-                                    version = app.submitVersion
+                                    version = extractedVersion
                                 )
                             )
                             sendNotifications(updatedApp, message)

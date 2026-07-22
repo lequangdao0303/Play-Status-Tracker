@@ -3,9 +3,11 @@ package com.example.ui.dashboard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,12 +32,10 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.model.AppStatus
 import com.example.domain.model.MonitoredApp
 import com.example.ui.components.PulsingDot
-import com.example.ui.components.RotatingSyncIcon
-import com.example.ui.components.bounceClick
 import com.example.ui.components.cardShadow
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
@@ -49,90 +49,83 @@ fun DashboardScreen(
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
-    var showFilterMenu by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Play Status Tracker",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = Color(0xFFE2E2E6)
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color(0xFFE2E2E6))
-                    }
-                },
-                actions = {
+    var selectedAppForMenu by remember { mutableStateOf<MonitoredApp?>(null) }
+    var appToDelete by remember { mutableStateOf<MonitoredApp?>(null) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A1C1E))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Top Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Play Status Tracker",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    color = Color.White
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Standard Refresh Button without spinning/bounce animation
                     IconButton(
                         onClick = { viewModel.triggerCheckAll() },
-                        modifier = Modifier
-                            .testTag("refresh_all_button")
-                            .bounceClick()
+                        modifier = Modifier.testTag("refresh_all_button")
                     ) {
-                        RotatingSyncIcon(
-                            isSyncing = isRefreshing,
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Refresh All",
                             tint = Color(0xFFE2E2E6),
                             modifier = Modifier.size(24.dp)
                         )
                     }
+
                     IconButton(
                         onClick = onSettingsClick,
-                        modifier = Modifier
-                            .testTag("settings_top_button")
-                            .bounceClick()
+                        modifier = Modifier.testTag("settings_top_button")
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFE2E2E6))
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = Color(0xFFE2E2E6),
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1A1C1E)
-                )
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddAppClick,
-                containerColor = Color(0xFFD0E4FF),
-                contentColor = Color(0xFF00315C),
-                modifier = Modifier
-                    .testTag("add_app_fab")
-                    .padding(bottom = 16.dp, end = 16.dp)
-                    .bounceClick()
-                    .cardShadow(elevation = 12.dp, spotColor = Color(0x80D0E4FF)),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add App", modifier = Modifier.size(28.dp))
+                }
             }
-        },
-        containerColor = Color(0xFF1A1C1E)
-    ) { paddingValues ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(16.dp))
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Subtitle Portfolio Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             ) {
                 Text(
                     text = "My App Portfolio",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
                 // Auto-sync badge with animated PulsingDot
@@ -166,7 +159,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("search_field")
-                    .padding(bottom = 16.dp),
+                    .padding(bottom = 12.dp),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color(0xFF212327),
@@ -183,7 +176,7 @@ fun DashboardScreen(
             val filters = listOf("All", "In Review", "Approved", "Live", "Rejected")
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(bottom = 12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(filters) { filterOption ->
@@ -204,8 +197,8 @@ fun DashboardScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(chipBg)
                             .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
-                            .bounceClick { viewModel.updateFilter(filterOption) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .clickable { viewModel.updateFilter(filterOption) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -234,14 +227,14 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Filter Status: $selectedFilter",
-                    fontSize = 13.sp,
+                    text = "Filter: $selectedFilter",
+                    fontSize = 12.sp,
                     color = Color.LightGray,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${apps.size} tracked apps",
-                    fontSize = 13.sp,
+                    text = "${apps.size} tracked apps (Hold to edit/delete)",
+                    fontSize = 12.sp,
                     color = Color.LightGray
                 )
             }
@@ -275,12 +268,13 @@ fun DashboardScreen(
                         .weight(1f)
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
                     items(apps, key = { it.packageName }) { app ->
                         AppPortfolioCard(
                             app = app,
                             onClick = { onAppClick(app.packageName) },
+                            onLongClick = { selectedAppForMenu = app },
                             onCheckNowClick = { viewModel.triggerManualCheck(app.packageName) },
                             onCopyPackageClick = {
                                 clipboardManager.setText(AnnotatedString(app.packageName))
@@ -293,13 +287,133 @@ fun DashboardScreen(
                 }
             }
         }
+
+        // Floating Action Button
+        FloatingActionButton(
+            onClick = onAddAppClick,
+            containerColor = Color(0xFFD0E4FF),
+            contentColor = Color(0xFF00315C),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = 16.dp, end = 16.dp)
+                .testTag("add_app_fab")
+                .cardShadow(elevation = 8.dp, spotColor = Color(0x80D0E4FF)),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Add App", modifier = Modifier.size(28.dp))
+        }
+
+        // Snackbar Host
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    // Long Press Options Dialog / Menu
+    selectedAppForMenu?.let { app ->
+        AlertDialog(
+            onDismissRequest = { selectedAppForMenu = null },
+            title = {
+                Text(
+                    text = app.friendlyName,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = app.packageName,
+                        fontSize = 13.sp,
+                        color = Color.LightGray,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            selectedAppForMenu = null
+                            onAppClick(app.packageName)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0E4FF))
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Chỉnh sửa thông tin app")
+                    }
+
+                    Button(
+                        onClick = {
+                            val targetApp = selectedAppForMenu
+                            selectedAppForMenu = null
+                            appToDelete = targetApp
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8C1D18), contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xóa khỏi danh sách")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { selectedAppForMenu = null }) {
+                    Text("Đóng", color = Color.Gray)
+                }
+            },
+            containerColor = Color(0xFF25282D),
+            shape = RoundedCornerShape(20.dp)
+        )
+    }
+
+    // Confirm Delete Dialog
+    appToDelete?.let { app ->
+        AlertDialog(
+            onDismissRequest = { appToDelete = null },
+            title = {
+                Text("Xác nhận xóa app", fontWeight = FontWeight.Bold, color = Color.White)
+            },
+            text = {
+                Text(
+                    "Bạn có chắc chắn muốn xóa ${app.friendlyName} (${app.packageName}) khỏi danh sách theo dõi?",
+                    color = Color.LightGray
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteApp(app)
+                        appToDelete = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Đã xóa app ${app.friendlyName}")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))
+                ) {
+                    Text("Xóa", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { appToDelete = null }) {
+                    Text("Hủy", color = Color.Gray)
+                }
+            },
+            containerColor = Color(0xFF25282D),
+            shape = RoundedCornerShape(20.dp)
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppPortfolioCard(
     app: MonitoredApp,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onCheckNowClick: () -> Unit,
     onCopyPackageClick: () -> Unit
 ) {
@@ -308,7 +422,10 @@ fun AppPortfolioCard(
             .fillMaxWidth()
             .testTag("app_card_${app.packageName}")
             .cardShadow(elevation = 6.dp)
-            .bounceClick(scaleDown = 0.98f, onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFF212327)
         ),
@@ -350,7 +467,7 @@ fun AppPortfolioCard(
                     
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.bounceClick(scaleDown = 0.95f, onClick = onCopyPackageClick)
+                        modifier = Modifier.clickable(onClick = onCopyPackageClick)
                     ) {
                         Text(
                             text = app.packageName,
@@ -371,7 +488,7 @@ fun AppPortfolioCard(
                 }
 
                 // Quick Menu / External Link Icon
-                IconButton(onClick = onClick, modifier = Modifier.bounceClick()) {
+                IconButton(onClick = onClick) {
                     Icon(Icons.Default.ChevronRight, contentDescription = "View details", tint = Color.White)
                 }
             }
@@ -387,7 +504,7 @@ fun AppPortfolioCard(
                 StatusBadge(status = app.status)
 
                 val detailsText = when (app.status) {
-                    AppStatus.IN_REVIEW -> "Submit: ${app.submitVersion} • 2h ago"
+                    AppStatus.IN_REVIEW -> "Submit: ${app.submitVersion}"
                     AppStatus.LIVE -> "v${app.currentVersion}"
                     AppStatus.APPROVED -> "Ready • ${app.submitVersion}"
                     AppStatus.REJECTED -> "Rejected • ${app.submitVersion}"
@@ -423,9 +540,7 @@ fun AppPortfolioCard(
                     onClick = onCheckNowClick,
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD0E4FF)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .height(32.dp)
-                        .bounceClick()
+                    modifier = Modifier.height(32.dp)
                 ) {
                     Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -466,3 +581,4 @@ fun StatusBadge(status: AppStatus) {
         }
     }
 }
+
