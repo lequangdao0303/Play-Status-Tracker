@@ -10,7 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.AppTimelineEvent
 import com.example.domain.model.MonitoredApp
-import com.example.ui.components.bounceClick
 import com.example.ui.components.cardShadow
 import java.text.SimpleDateFormat
 import java.util.*
@@ -39,66 +38,100 @@ fun ActivityLogScreen(
 ) {
     val logs by viewModel.timelineEvents.collectAsState()
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF1A1C1E))
-            .padding(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            text = "Activity Log",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        Text(
-            text = "Lịch sử cập nhật trạng thái của tất cả ứng dụng",
-            color = Color.LightGray,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 20.dp)
-        )
-
-        if (logs.isEmpty()) {
-            Box(
+            // Header Title Bar
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.List,
-                        contentDescription = null,
-                        tint = Color.Gray,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Chưa ghi nhận sự kiện nào",
-                        color = Color.Gray,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Icon(
+                    Icons.Default.History,
+                    contentDescription = null,
+                    tint = Color(0xFFD0E4FF),
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Activity Log",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    color = Color.White
+                )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
-            ) {
-                itemsIndexed(logs) { index, pair ->
-                    val (event, app) = pair
-                    ActivityLogItemRow(
-                        event = event,
-                        app = app,
-                        onAppClick = { app?.packageName?.let(onAppClick) }
-                    )
+
+            Text(
+                text = "Nhật ký dòng thời gian cập nhật trạng thái các ứng dụng",
+                color = Color.LightGray,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+
+            if (logs.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = null,
+                            tint = Color.Gray,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Chưa có sự kiện nào được ghi nhận",
+                            color = Color.Gray,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                // Unified Consolidated Card containing all logs
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("activity_log_consolidated_card")
+                        .cardShadow(elevation = 6.dp)
+                        .padding(bottom = 80.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF212327)
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        itemsIndexed(logs) { index, pair ->
+                            val (event, app) = pair
+                            ConsolidatedTimelineRow(
+                                event = event,
+                                app = app,
+                                isLastItem = index == logs.lastIndex,
+                                onAppClick = { app?.packageName?.let(onAppClick) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -106,9 +139,10 @@ fun ActivityLogScreen(
 }
 
 @Composable
-fun ActivityLogItemRow(
+fun ConsolidatedTimelineRow(
     event: AppTimelineEvent,
     app: MonitoredApp?,
+    isLastItem: Boolean,
     onAppClick: () -> Unit
 ) {
     val formattedTime = remember(event.timestamp) {
@@ -116,53 +150,68 @@ fun ActivityLogItemRow(
         sdf.format(Date(event.timestamp))
     }
 
-    Card(
+    val dotColor = when (event.eventType) {
+        "LIVE" -> Color(0xFF34A853)
+        "IN_REVIEW" -> Color(0xFFFBC02D)
+        "SUBMITTED" -> Color(0xFF4285F4)
+        "REJECTED" -> Color(0xFFEA4335)
+        else -> Color(0xFF909196)
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("activity_log_card_${event.id}")
-            .cardShadow(elevation = 4.dp)
-            .bounceClick(scaleDown = 0.98f, onClick = onAppClick),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF212327)
-        ),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
-        shape = RoundedCornerShape(24.dp)
+            .clickable(onClick = onAppClick)
+            .padding(vertical = 4.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        // Vertical Timeline Connector Column
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(28.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+
+            if (!isLastItem) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .height(60.dp)
+                        .background(Color.Gray.copy(alpha = 0.3f))
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = 12.dp)
+        ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2D2F33)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Android,
-                            contentDescription = null,
-                            tint = Color(0xFFE2E2E6),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = app?.friendlyName ?: "Unknown App",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = event.appPackageName,
-                            color = Color(0xFF909196),
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = app?.friendlyName ?: event.appPackageName,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "• ${event.appPackageName}",
+                        color = Color(0xFF909196),
+                        fontSize = 11.sp
+                    )
                 }
 
                 Text(
@@ -173,7 +222,7 @@ fun ActivityLogItemRow(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -182,26 +231,17 @@ fun ActivityLogItemRow(
             ) {
                 Text(
                     text = event.message,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = Color.LightGray,
+                    fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
 
-                val dotColor = when (event.eventType) {
-                    "LIVE" -> Color(0xFF34A853)
-                    "IN_REVIEW" -> Color(0xFFFBC02D)
-                    "SUBMITTED" -> Color(0xFF4285F4)
-                    "REJECTED" -> Color(0xFFEA4335)
-                    else -> Color(0xFF909196)
-                }
-
                 Box(
                     modifier = Modifier
-                        .padding(start = 12.dp)
-                        .background(dotColor.copy(alpha = 0.1f), shape = RoundedCornerShape(8.dp))
-                        .border(1.dp, dotColor.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(start = 8.dp)
+                        .background(dotColor.copy(alpha = 0.1f), shape = RoundedCornerShape(6.dp))
+                        .border(1.dp, dotColor.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "v${event.version}",
@@ -214,3 +254,4 @@ fun ActivityLogItemRow(
         }
     }
 }
+

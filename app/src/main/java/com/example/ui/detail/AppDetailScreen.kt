@@ -29,7 +29,6 @@ import com.example.ui.components.cardShadow
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailScreen(
     viewModel: AppDetailViewModel,
@@ -46,40 +45,60 @@ fun AppDetailScreen(
     val events by viewModel.timelineEvents.collectAsState()
     val isChecking by viewModel.isChecking.collectAsState()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("App Detail", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color(0xFFE2E2E6)) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFFE2E2E6))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1A1C1E)
-                )
-            )
-        },
-        containerColor = Color(0xFF1A1C1E)
-    ) { paddingValues ->
-        val currentApp = app
+    val currentApp = app
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A1C1E))
+    ) {
         if (currentApp == null) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(color = Color(0xFFD0E4FF))
             }
         } else {
             Column(
-                modifier = modifier
+                modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp)
             ) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Custom Top Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.testTag("detail_back_button")
+                    ) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color(0xFFE2E2E6),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = "App Detail",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = Color.White
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 // Header section: App meta
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -87,7 +106,7 @@ fun AppDetailScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF2D2F33)),
                         contentAlignment = Alignment.Center
@@ -96,7 +115,7 @@ fun AppDetailScreen(
                             Icons.Default.Android,
                             contentDescription = "App Icon",
                             tint = Color(0xFFE2E2E6),
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                     }
 
@@ -107,7 +126,7 @@ fun AppDetailScreen(
                             text = currentApp.friendlyName,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
-                            fontSize = 22.sp
+                            fontSize = 20.sp
                         )
                         Text(
                             text = currentApp.packageName,
@@ -117,15 +136,16 @@ fun AppDetailScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // 1. Status Overview Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF212327)),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .cardShadow(elevation = 6.dp)
                         .padding(bottom = 20.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -135,7 +155,7 @@ fun AppDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Status:",
+                                text = "Trạng thái:",
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -154,7 +174,7 @@ fun AppDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Submitted:", color = Color.LightGray, fontSize = 13.sp)
+                            Text("Đã gửi:", color = Color.LightGray, fontSize = 13.sp)
                             Text(formattedSubmitted, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
 
@@ -162,7 +182,7 @@ fun AppDetailScreen(
 
                         val hours = currentApp.reviewDurationMinutes / 60
                         val mins = currentApp.reviewDurationMinutes % 60
-                        val durationLabel = if (currentApp.status == AppStatus.LIVE) "Total Duration" else "Review Time"
+                        val durationLabel = if (currentApp.status == AppStatus.LIVE) "Tổng thời gian" else "Thời gian Duyệt"
 
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -176,7 +196,7 @@ fun AppDetailScreen(
 
                 // 2. Track Status Overview Table
                 Text(
-                    text = "Track Status Section",
+                    text = "Thông tin Track Release",
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     fontSize = 16.sp,
@@ -186,10 +206,11 @@ fun AppDetailScreen(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF212327)),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 24.dp)
+                        .cardShadow(elevation = 6.dp)
+                        .padding(bottom = 20.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         TrackRow(trackName = "Internal Testing", version = currentApp.internalTrackVersion, status = currentApp.internalTrackStatus)
@@ -202,7 +223,7 @@ fun AppDetailScreen(
 
                 // 3. Timeline Chronological Log
                 Text(
-                    text = "Timeline Log",
+                    text = "Lịch sử cập nhật",
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     fontSize = 16.sp,
@@ -220,10 +241,11 @@ fun AppDetailScreen(
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF212327)),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 24.dp)
+                            .cardShadow(elevation = 6.dp)
+                            .padding(bottom = 20.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp)
@@ -242,9 +264,10 @@ fun AppDetailScreen(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF212327)),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3C4043)),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .cardShadow(elevation = 6.dp)
                         .padding(bottom = 32.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -255,7 +278,7 @@ fun AppDetailScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Auto Monitor", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("Kiểm tra tự động mỗi 10 phút", color = Color.LightGray, fontSize = 12.sp)
+                                Text("Kiểm tra tự động định kỳ", color = Color.LightGray, fontSize = 12.sp)
                             }
 
                             Switch(
@@ -284,7 +307,7 @@ fun AppDetailScreen(
                                 .testTag("check_now_button")
                         ) {
                             if (isChecking) {
-                                CircularProgressIndicator(color = Color(0xFF00315C), modifier = Modifier.size(24.dp))
+                                CircularProgressIndicator(color = Color(0xFF00315C), modifier = Modifier.size(20.dp))
                             } else {
                                 Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))

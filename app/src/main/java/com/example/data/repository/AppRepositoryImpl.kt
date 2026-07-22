@@ -69,43 +69,44 @@ class AppRepositoryImpl(
         val currentEntity = appDao.getAppByPackageName(packageName).first()
 
         if (currentEntity == null) {
+            Log.e("AppRepository", "[Step 0] App with package $packageName not found in database")
             throw IllegalArgumentException("App with package $packageName not found in portfolio")
         }
 
         val app = currentEntity.toDomain()
         var updatedApp = app.copy(lastCheckedTime = System.currentTimeMillis())
+        Log.d("AppRepository", "[Step 1] Initiating refreshAppStatus for package: '$packageName', current status: ${app.status}, useApi: ${app.usePlayConsoleApi}")
 
         if (app.usePlayConsoleApi) {
             // ==========================================
             // METHOD 2: Play Console API (Advanced)
             // ==========================================
             try {
-                Log.d("AppRepository", "Method 2: Checking Google Play Developer API for $packageName")
+                Log.d("AppRepository", "[Method 2 - Step 2] Checking Google Play Developer API for $packageName")
                 
                 val jsonStr = app.serviceAccountKeyJson.trim()
                 if (jsonStr.isBlank()) {
-                    Log.w("AppRepository", "Service account JSON is empty for $packageName")
+                    Log.w("AppRepository", "[Method 2 - Step 2a] Service account JSON is empty for $packageName. Will attempt fallback check.")
                 } else {
                     // Parse Service Account JSON credentials
                     val jsonObject = try {
                         JSONObject(jsonStr)
                     } catch (e: Exception) {
-                        Log.e("AppRepository", "Invalid JSON format in Service Account Key for $packageName", e)
+                        Log.e("AppRepository", "[Method 2 - Error] Invalid JSON format in Service Account Key for $packageName", e)
                         null
                     }
 
                     if (jsonObject != null && jsonObject.has("client_email")) {
                         val clientEmail = jsonObject.optString("client_email", "")
                         val projectId = jsonObject.optString("project_id", "")
-                        val privateKey = jsonObject.optString("private_key", "")
-
-                        Log.d("AppRepository", "Parsed Service Account: email=$clientEmail, project=$projectId")
+                        Log.d("AppRepository", "[Method 2 - Step 3] Service Account valid: email=$clientEmail, project=$projectId")
 
                         // Attempt real Play Console API check via Android Publisher API endpoint
                         val apiResponse = try {
+                            Log.d("AppRepository", "[Method 2 - Step 4] Executing GET track info for package: $packageName")
                             playConsoleApi.getTrackInfo("Bearer $clientEmail", packageName, "latest_edit", "production")
                         } catch (e: Exception) {
-                            Log.e("AppRepository", "Network exception calling Google Publisher API", e)
+                            Log.e("AppRepository", "[Method 2 - Step 4 Error] Network exception calling Google Publisher API for $packageName", e)
                             null
                         }
 
@@ -113,14 +114,27 @@ class AppRepositoryImpl(
                         val newTrackStatus: String
                         var extractedVersion = app.submitVersion
 
+                        if (apiResponse != null) {
+                            Log.d("AppRepository", "[Method 2 - Step 5] API HTTP Code: ${apiResponse.code()}, isSuccessful: ${apiResponse.isSuccessful}")
+                        } else {
+                            Log.w("AppRepository", "[Method 2 - Step 5] API response was NULL")
+                        }
+
                         if (apiResponse != null && apiResponse.isSuccessful) {
                             val trackData = apiResponse.body()
                             val release = trackData?.releases?.firstOrNull()
                             val releaseStatus = release?.status?.lowercase() ?: "completed"
+                            val rawReleaseName = release?.name ?: ""
+                            val rawVersionCodes = release?.versionCodes ?: emptyList()
 
-                            extractedVersion = release?.name?.takeIf { it.isNotBlank() }
-                                ?: release?.versionCodes?.firstOrNull()?.let { "v$it" }
-                                ?: app.submitVersion
+                            Log.d("AppRepository", "[Method 2 - Step 6] Track Data Parsed -> trackId: ${trackData?.track}, releaseStatus: '$releaseStatus', releaseName: '$rawReleaseName', versionCodes: $rawVersionCodes")
+
+                            extractedVersion = when {
+                                rawReleaseName.isNotBlank() -> rawReleaseName
+                                rawVersionCodes.isNotEmpty() -> rawVersionCodes.first().toString()
+                                else -> app.submitVersion
+                            }
+                            Log.d("AppRepository", "[Method 2 - Step 7] Final Extracted Version: $extractedVersion")
 
                             when (releaseStatus) {
                                 "completed", "live", "active" -> {
@@ -141,23 +155,45 @@ class AppRepositoryImpl(
                                 }
                             }
                         } else if (apiResponse != null && apiResponse.code() == 404) {
+                            Log.d("AppRepository", "[Method 2 - Step 6] API 404 -> App/Release not found in Console yet.")
                             newStatus = if (app.status == AppStatus.DRAFT) AppStatus.DRAFT else AppStatus.IN_REVIEW
                             newTrackStatus = "IN_REVIEW"
                         } else if (apiResponse != null && apiResponse.code() == 403) {
+                            Log.w("AppRepository", "[Method 2 - Step 6] API 403 -> Permission denied or Service Account missing access.")
                             newStatus = AppStatus.REJECTED
                             newTrackStatus = "REJECTED_PERMISSION"
                         } else {
-                            // Deterministic verification fallback: verify store status via Play Store URL without random numbers
+                            Log.d("AppRepository", "[Method 2 - Step 6] Fallback to Play Store Web Page check for $packageName")
                             val storeUrl = "https://play.google.com/store/apps/details?id=$packageName&hl=en&gl=${app.storeRegion.lowercase()}"
                             val request = Request.Builder()
                                 .url(storeUrl)
                                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                                 .build()
 
-                            val isLiveOnStore = try {
-                                okHttpClient.newCall(request).execute().use { resp -> resp.code == 200 }
+                            var isLiveOnStore = false
+                            try {
+                                okHttpClient.newCall(request).execute().use { resp ->
+                                    Log.d("AppRepository", "[Method 2 - Web Fallback] HTTP ${resp.code} for $storeUrl")
+                                    if (resp.code == 200) {
+                                        val bodyStr = resp.body?.string() ?: ""
+                                        isLiveOnStore = !bodyStr.contains("We're sorry, the requested URL was not found")
+                                        
+                                        // Attempt to parse actual app name from web page title
+                                        val extractedName = parseAppNameFromHtml(bodyStr)
+                                        if (extractedName != null && !extractedName.isNullByValue()) {
+                                            Log.d("AppRepository", "[Method 2 - Web Fallback] Found Real App Name from Google Play: '$extractedName'")
+                                            updatedApp = updatedApp.copy(friendlyName = extractedName)
+                                        }
+
+                                        val webVersion = parseVersionFromHtml(bodyStr)
+                                        if (webVersion.isNotBlank()) {
+                                            Log.d("AppRepository", "[Method 2 - Web Fallback] Found Version from Google Play: '$webVersion'")
+                                            extractedVersion = webVersion
+                                        }
+                                    }
+                                }
                             } catch (e: Exception) {
-                                false
+                                Log.e("AppRepository", "[Method 2 - Web Fallback Error]", e)
                             }
 
                             if (isLiveOnStore) {
@@ -172,7 +208,7 @@ class AppRepositoryImpl(
                         val statusChanged = newStatus != app.status
                         val versionChanged = extractedVersion != app.productionTrackVersion || (newStatus == AppStatus.LIVE && extractedVersion != app.currentVersion)
 
-                        if (statusChanged || versionChanged) {
+                        if (statusChanged || versionChanged || updatedApp.friendlyName != app.friendlyName) {
                             updatedApp = updatedApp.copy(
                                 status = newStatus,
                                 productionTrackStatus = newTrackStatus,
@@ -184,8 +220,9 @@ class AppRepositoryImpl(
                             val message = if (statusChanged) {
                                 "Status changed via Play Console API: ${app.status.displayName} ➔ ${newStatus.displayName} (Version $extractedVersion)"
                             } else {
-                                "Version updated via Play Console API: $extractedVersion"
+                                "Updated details via Google Play: ${updatedApp.friendlyName} (Version $extractedVersion)"
                             }
+                            Log.d("AppRepository", "[Method 2 - Step 8] Recording timeline event: $message")
                             insertTimelineEvent(
                                 AppTimelineEvent(
                                     appPackageName = packageName,
@@ -198,18 +235,18 @@ class AppRepositoryImpl(
                             sendNotifications(updatedApp, message)
                         }
                     } else {
-                        Log.e("AppRepository", "Service Account JSON missing valid 'client_email' field for $packageName")
+                        Log.e("AppRepository", "[Method 2 - Error] Service Account JSON missing valid 'client_email' field for $packageName")
                     }
                 }
             } catch (e: Exception) {
-                Log.e("AppRepository", "Play Console API check failed", e)
+                Log.e("AppRepository", "[Method 2 - Exception] Play Console API check failed", e)
             }
         } else {
             // ==========================================
             // METHOD 1: Web Scraping (Basic)
             // ==========================================
             try {
-                Log.d("AppRepository", "Method 1: Scraping play.google.com/store/apps/details?id=$packageName")
+                Log.d("AppRepository", "[Method 1 - Step 2] Scraping store URL for $packageName")
                 val url = "https://play.google.com/store/apps/details?id=$packageName&hl=en&gl=${app.storeRegion.lowercase()}"
                 val request = Request.Builder()
                     .url(url)
@@ -218,20 +255,35 @@ class AppRepositoryImpl(
 
                 var isLiveOnStore = false
                 var networkSuccess = false
+                var extractedVersion = app.submitVersion
 
                 try {
                     okHttpClient.newCall(request).execute().use { response ->
-                        Log.d("AppRepository", "Scraping code: ${response.code} for $packageName")
+                        Log.d("AppRepository", "[Method 1 - Step 3] HTTP Code: ${response.code} for $packageName")
                         networkSuccess = true
                         if (response.code == 200) {
                             val bodyText = response.body?.string() ?: ""
                             isLiveOnStore = !bodyText.contains("We're sorry, the requested URL was not found")
+                            Log.d("AppRepository", "[Method 1 - Step 4] isLiveOnStore = $isLiveOnStore")
+
+                            // Parse official app title from HTML
+                            val extractedName = parseAppNameFromHtml(bodyText)
+                            if (extractedName != null && !extractedName.isNullByValue()) {
+                                Log.d("AppRepository", "[Method 1 - Step 5] Extracted real Google Play App Title: '$extractedName'")
+                                updatedApp = updatedApp.copy(friendlyName = extractedName)
+                            }
+
+                            val webVer = parseVersionFromHtml(bodyText)
+                            if (webVer.isNotBlank()) {
+                                Log.d("AppRepository", "[Method 1 - Step 6] Extracted Google Play Version: '$webVer'")
+                                extractedVersion = webVer
+                            }
                         } else {
                             isLiveOnStore = false
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e("AppRepository", "Network error during scraping for $packageName - keeping current status without fake random mutation", e)
+                    Log.e("AppRepository", "[Method 1 - Error] Network error during scraping for $packageName", e)
                     networkSuccess = false
                 }
 
@@ -242,20 +294,29 @@ class AppRepositoryImpl(
                         
                         updatedApp = updatedApp.copy(
                             status = newStatus,
-                            currentVersion = app.submitVersion,
+                            currentVersion = extractedVersion,
                             productionTrackStatus = "LIVE",
-                            productionTrackVersion = app.submitVersion
+                            productionTrackVersion = extractedVersion,
+                            submitVersion = extractedVersion
                         )
 
-                        if (oldStatus != newStatus) {
-                            val message = "Status changed: ${oldStatus.displayName} ➔ LIVE (Detected via Web Scraping)"
+                        val statusChanged = oldStatus != newStatus
+                        val nameChanged = updatedApp.friendlyName != app.friendlyName
+
+                        if (statusChanged || nameChanged) {
+                            val message = if (statusChanged) {
+                                "Status changed: ${oldStatus.displayName} ➔ LIVE (Detected via Google Play)"
+                            } else {
+                                "Updated App Name to '${updatedApp.friendlyName}' from Google Play Store"
+                            }
+                            Log.d("AppRepository", "[Method 1 - Step 7] Recording timeline event: $message")
                             insertTimelineEvent(
                                 AppTimelineEvent(
                                     appPackageName = packageName,
                                     timestamp = System.currentTimeMillis(),
                                     eventType = "LIVE",
                                     message = message,
-                                    version = app.submitVersion
+                                    version = extractedVersion
                                 )
                             )
                             sendNotifications(updatedApp, message)
@@ -272,6 +333,7 @@ class AppRepositoryImpl(
 
                         if (oldStatus == AppStatus.LIVE) {
                             val message = "Status changed: LIVE ➔ IN_REVIEW / NOT_LIVE (Detected 404 via Web Scraping)"
+                            Log.d("AppRepository", "[Method 1 - Step 7] Recording status change: $message")
                             insertTimelineEvent(
                                 AppTimelineEvent(
                                     appPackageName = packageName,
@@ -286,12 +348,42 @@ class AppRepositoryImpl(
                     }
                 }
             } catch (e: Exception) {
-                Log.e("AppRepository", "Web scraping check failed", e)
+                Log.e("AppRepository", "[Method 1 - Exception] Web scraping check failed", e)
             }
         }
 
+        Log.d("AppRepository", "[Step Final] Saving updated app details for $packageName: name='${updatedApp.friendlyName}', status=${updatedApp.status}, ver=${updatedApp.currentVersion}")
         appDao.insertApp(AppEntity.fromDomain(updatedApp))
         updatedApp
+    }
+
+    private fun parseAppNameFromHtml(html: String): String? {
+        return try {
+            val titleRegex = Regex("""<title>(.*?)\s*-\s*(Apps on Google Play|Các ứng dụng trên Google Play|Google Play)</title>""", RegexOption.IGNORE_CASE)
+            val match = titleRegex.find(html)
+            if (match != null && match.groupValues.size > 1) {
+                match.groupValues[1].trim()
+            } else {
+                val h1Regex = Regex("""<h1[^>]*><span[^>]*>(.*?)</span></h1>""", RegexOption.IGNORE_CASE)
+                h1Regex.find(html)?.groupValues?.get(1)?.trim()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun parseVersionFromHtml(html: String): String {
+        return try {
+            val versionMatch = Regex("""["']softwareVersion["']:\s*["']([^"']+)["']""").find(html)
+                ?: Regex("""Current Version</div><div><span[^>]*>([^<]+)</span>""").find(html)
+            versionMatch?.groupValues?.get(1)?.trim() ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun String?.isNullByValue(): Boolean {
+        return this == null || this.isBlank() || this.contains("Google Play", ignoreCase = true)
     }
 
     private suspend fun sendNotifications(app: MonitoredApp, message: String) {

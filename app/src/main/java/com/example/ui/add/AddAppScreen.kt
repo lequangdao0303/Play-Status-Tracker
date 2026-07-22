@@ -26,7 +26,6 @@ import com.example.ui.components.ServiceAccountJsonGuideCard
 import com.example.ui.components.bounceClick
 import com.example.ui.components.cardShadow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAppScreen(
     viewModel: AddAppViewModel,
@@ -47,30 +46,49 @@ fun AddAppScreen(
 
     var regionMenuExpanded by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Add App", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color(0xFFE2E2E6)) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color(0xFFE2E2E6))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1A1C1E)
-                )
-            )
-        },
-        containerColor = Color(0xFF1A1C1E)
-    ) { paddingValues ->
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A1C1E))
+    ) {
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Custom Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.testTag("add_app_back_button")
+                ) {
+                    Icon(
+                        Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color(0xFFE2E2E6),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = "Thêm App Theo Dõi",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             errorMessage?.let { error ->
                 Card(
@@ -91,7 +109,7 @@ fun AddAppScreen(
 
             // App details form
             Text(
-                text = "Tên App gợi nhớ",
+                text = "Tên App gợi nhớ (Google Play sẽ tự đồng bộ)",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -303,7 +321,7 @@ fun AddAppScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .cardShadow(elevation = 8.dp)
-                    .padding(bottom = 32.dp)
+                    .padding(bottom = 24.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +333,7 @@ fun AddAppScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Ver 2 Expansion: Play Console API",
+                            text = "Play Console API Integration",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
@@ -399,7 +417,7 @@ fun AddAppScreen(
                 }
             }
 
-            // Add app button with bounce click effect
+            // Add app button
             Button(
                 onClick = { viewModel.addApp(onAppAdded) },
                 colors = ButtonDefaults.buttonColors(
@@ -411,15 +429,14 @@ fun AddAppScreen(
                     .fillMaxWidth()
                     .testTag("add_app_confirm_button")
                     .height(54.dp)
-                    .bounceClick()
-                    .cardShadow(elevation = 10.dp, spotColor = Color(0x80D0E4FF))
+                    .cardShadow(elevation = 8.dp, spotColor = Color(0x80D0E4FF))
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Thêm App Theo Dõi", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }
